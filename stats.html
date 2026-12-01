@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تحليلات أولامي — لوحة المالك</title>
+<style>
+  :root{--bg:#0b0b0d;--card:#141418;--line:#26262c;--gold:#d4af37;--gold2:#f0cf6a;--txt:#e9e6df;--mut:#9a968c}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:'Segoe UI',Tahoma,Arial,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 14px}
+  .wrap{width:100%;max-width:560px}
+  h1{font-size:22px;text-align:center;margin-bottom:4px;color:var(--gold2)}
+  .sub{text-align:center;color:var(--mut);font-size:13px;margin-bottom:20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+  .btn{display:block;width:100%;padding:12px;border-radius:10px;border:none;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1505;font-weight:700;font-size:15px;cursor:pointer;font-family:inherit}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--txt);margin-top:10px}
+  input{width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:#0f0f12;color:var(--txt);font-size:14px;margin-bottom:8px;font-family:inherit}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center}
+  .stat b{display:block;font-size:26px;color:var(--gold2);margin-bottom:2px}
+  .stat span{font-size:12px;color:var(--mut)}
+  .row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+  .row:last-child{border-bottom:none}
+  .row .n{color:var(--gold);font-weight:700}
+  .bar{height:6px;border-radius:4px;background:linear-gradient(90deg,var(--gold),var(--gold2));margin-top:4px}
+  .msg{font-size:13px;color:var(--mut);text-align:center;line-height:1.7}
+  .err{color:#e2725b}
+  h3{font-size:14px;color:var(--gold2);margin-bottom:8px}
+  footer{color:var(--mut);font-size:12px;text-align:center;padding:18px 0 6px}
+  footer b{color:var(--gold)}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>تحليلات أولامي</h1>
+  <div class="sub">لوحة المالك — زوار مواقع الشبكة</div>
+
+  <div id="login" class="card">
+    <div class="msg">ادخل بحساب المالك عشان تشوف الإحصائيات.</div>
+    <div style="height:12px"></div>
+    <button id="googleBtn" class="btn">الدخول بجوجل</button>
+    <div style="height:12px"></div>
+    <input id="email" type="email" placeholder="أو الإيميل" autocomplete="username">
+    <input id="pass" type="password" placeholder="الباسورد" autocomplete="current-password">
+    <button id="emailBtn" class="btn ghost">دخول بالإيميل</button>
+    <div id="loginMsg" class="msg err" style="margin-top:10px"></div>
+  </div>
+
+  <div id="dash" class="hidden">
+    <div class="grid" style="margin-bottom:12px">
+      <div class="stat"><b id="total">0</b><span>زيارة (٧ أيام)</span></div>
+      <div class="stat"><b id="today">0</b><span>آخر ٢٤ ساعة</span></div>
+      <div class="stat"><b id="mob">0%</b><span>من الموبايل</span></div>
+      <div class="stat"><b id="sites">0</b><span>موقع نشط</span></div>
+    </div>
+    <div class="card"><h3>المواقع</h3><div id="siteList"></div></div>
+    <div class="card"><h3>أكتر الصفحات زيارة</h3><div id="pageList"></div></div>
+    <button id="outBtn" class="btn ghost">تسجيل خروج</button>
+    <div id="dashMsg" class="msg err" style="margin-top:10px"></div>
+  </div>
+
+  <footer>لوحة على شبكة أولامي — by <b>HONDA</b></footer>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script>
+(function(){
+  'use strict';
+  var cfg = {
+    apiKey: "AIzaSyA04ouAcwWskWTvmwjPCyLtjtvCXE_2Wf0",
+    authDomain: "olami-family.firebaseapp.com",
+    projectId: "olami-family",
+    storageBucket: "olami-family.firebasestorage.app",
+    messagingSenderId: "884028507726",
+    appId: "1:884028507726:web:f6cf0b6bb7240bb8d2651f"
+  };
+  var ADMIN = 'c4v6YVEgp1WFklHVCI5327dPlcB3';
+  firebase.initializeApp(cfg);
+  var auth = firebase.auth();
+  var db = firebase.firestore();
+  var $ = function(id){ return document.getElementById(id); };
+
+  function showLogin(msg){
+    $('login').classList.remove('hidden');
+    $('dash').classList.add('hidden');
+    if (msg) $('loginMsg').textContent = msg;
+  }
+
+  function fmtDate(ts){
+    try { return ts.toDate().toLocaleString('ar-EG', {hour12:true}); } catch(e){ return ''; }
+  }
+
+  function load(){
+    var user = auth.currentUser;
+    if (!user) return showLogin('');
+    if (user.uid !== ADMIN) return showLogin('الحساب ده مش حساب المالك.');
+    $('login').classList.add('hidden');
+    $('dash').classList.remove('hidden');
+    $('dashMsg').textContent = '';
+    var since = new Date(Date.now() - 7*24*3600*1000);
+    db.collection('siteStats').where('ts', '>=', since).orderBy('ts','desc').limit(2000).get()
+      .then(function(snap){
+        var rows = [];
+        snap.forEach(function(d){ rows.push(d.data()); });
+        if (!rows.length){ $('dashMsg').textContent = 'مفيش زيارات مسجلة في آخر ٧ أيام.'; }
+        var dayAgo = Date.now() - 24*3600*1000;
+        var perSite = {}, perPage = {}, mob = 0, todayN = 0;
+        rows.forEach(function(r){
+          var s = r.site || '?';
+          perSite[s] = (perSite[s]||0) + 1;
+          var p = (r.site||'') + (r.path||'');
+          perPage[p] = (perPage[p]||0) + 1;
+          if (r.mob) mob++;
+          try { if (r.ts.toDate().getTime() >= dayAgo) todayN++; } catch(e){}
+        });
+        $('total').textContent = rows.length;
+        $('today').textContent = todayN;
+        $('mob').textContent = rows.length ? Math.round(mob*100/rows.length) + '%' : '0%';
+        $('sites').textContent = Object.keys(perSite).length;
+        renderList('siteList', perSite, rows.length);
+        renderList('pageList', perPage, rows.length);
+      })
+      .catch(function(err){
+        if (err && err.code === 'permission-denied') showLogin('مش مسموح — الحساب لازم يكون حساب المالك.');
+        else $('dashMsg').textContent = 'حصل خطأ في تحميل البيانات: ' + (err && err.message ? err.message : err);
+      });
+  }
+
+  function renderList(elId, obj, total){
+    var el = $(elId);
+    el.innerHTML = '';
+    var arr = Object.keys(obj).map(function(k){ return [k, obj[k]]; })
+      .sort(function(a,b){ return b[1]-a[1]; }).slice(0,10);
+    if (!arr.length){ el.innerHTML = '<div class="msg">لا بيانات.</div>'; return; }
+    arr.forEach(function(item){
+      var pct = total ? Math.round(item[1]*100/total) : 0;
+      var row = document.createElement('div');
+      row.className = 'row';
+      var name = document.createElement('span');
+      name.textContent = item[0];
+      name.style.overflow='hidden'; name.style.textOverflow='ellipsis'; name.style.whiteSpace='nowrap';
+      name.style.maxWidth='75%';
+      var n = document.createElement('span');
+      n.className = 'n';
+      n.textContent = item[1] + ' (' + pct + '%)';
+      row.appendChild(name); row.appendChild(n);
+      el.appendChild(row);
+    });
+  }
+
+  $('googleBtn').onclick = function(){
+    var provider = new firebase.auth.GoogleAuthProvider();
+    auth.signInWithPopup(provider).catch(function(e){ $('loginMsg').textContent = 'تعذر الدخول بجوجل: ' + (e.code || e.message); });
+  };
+  $('emailBtn').onclick = function(){
+    var em = $('email').value.trim(), pw = $('pass').value;
+    if (!em || !pw) { $('loginMsg').textContent = 'اكتب الإيميل والباسورد.'; return; }
+    auth.signInWithEmailAndPassword(em, pw).catch(function(e){ $('loginMsg').textContent = 'تعذر الدخول: ' + (e.code || e.message); });
+  };
+  $('outBtn').onclick = function(){ auth.signOut(); };
+  auth.onAuthStateChanged(function(u){ load(); });
+})();
+</script>
+</body>
+</html>
